@@ -46,15 +46,24 @@ if not check_password():
 
 
 # ==================== 데이터 로드 ====================
-@st.cache_data
-def load_data(path: str = "data/insights_daily.csv") -> pd.DataFrame:
+# 캐시 키에 파일 수정시각(mtime)을 넣어, 자동 갱신 커밋으로 CSV가 바뀌면
+# 앱 재시작 없이도 새 데이터를 읽도록 한다(경로만 키로 쓰면 옛 데이터가 계속 보임).
+def _mtime(path: str) -> float:
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return 0.0
+
+
+@st.cache_data(ttl=3600)
+def load_data(path: str = "data/insights_daily.csv", v: float = 0.0) -> pd.DataFrame:
     df = pd.read_csv(path)
     df["date"] = pd.to_datetime(df["date"])
     return df
 
 
-@st.cache_data
-def load_creatives(path: str = "data/creatives.csv") -> pd.DataFrame:
+@st.cache_data(ttl=3600)
+def load_creatives(path: str = "data/creatives.csv", v: float = 0.0) -> pd.DataFrame:
     cols = ["ad", "ad_id", "object_type", "is_video", "status", "img", "quality"]
     try:
         c = pd.read_csv(path)
@@ -63,8 +72,8 @@ def load_creatives(path: str = "data/creatives.csv") -> pd.DataFrame:
     return c
 
 
-@st.cache_data
-def load_creative_meta(path: str = "data/creative_meta.csv") -> pd.DataFrame:
+@st.cache_data(ttl=3600)
+def load_creative_meta(path: str = "data/creative_meta.csv", v: float = 0.0) -> pd.DataFrame:
     """소재 리스트 뷰용 메타데이터: 게시일·제품라인(밀크/버블)·포맷(영상/이미지)·
     후킹률·지속시간. scripts/build_creative_meta.py 로 생성(최근 90일 기준, 소재 고유값)."""
     cols = ["ad", "created_date", "product_line", "format",
@@ -76,9 +85,9 @@ def load_creative_meta(path: str = "data/creative_meta.csv") -> pd.DataFrame:
     return m
 
 
-df_raw = load_data()
-creatives = load_creatives()
-cmeta = load_creative_meta()
+df_raw = load_data("data/insights_daily.csv", _mtime("data/insights_daily.csv"))
+creatives = load_creatives("data/creatives.csv", _mtime("data/creatives.csv"))
+cmeta = load_creative_meta("data/creative_meta.csv", _mtime("data/creative_meta.csv"))
 
 LATEST = df_raw["date"].max()
 
